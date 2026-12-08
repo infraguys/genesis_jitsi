@@ -42,6 +42,24 @@ class ManifestTest(unittest.TestCase):
             )
         )
 
+    def test_default_project_exists_in_a_new_realm_and_can_be_overridden(self):
+        projects = {
+            item["project_id"]
+            for group in self.resources.values()
+            for item in group.values()
+        }
+        self.assertEqual(projects, {"00000000-0000-0000-0000-000000000000"})
+
+        project = "dc4b92f8-7180-460e-9dc8-42eb18e0be4c"
+        configured = self.render_manifest(project_id=project)
+        self.assertTrue(
+            all(
+                item["project_id"] == project
+                for group in configured["resources"].values()
+                for item in group.values()
+            )
+        )
+
     def test_build_packages_the_image_referenced_by_the_manifest(self):
         build = yaml.safe_load((ELEMENT / "exordos.yaml").read_text())["build"]
         self.assertEqual(build["elements"][0]["manifest"], "manifests/jitsi.yaml.j2")
