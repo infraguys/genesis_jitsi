@@ -29,7 +29,7 @@ JDK="17"
 apt update
 apt upgrade -y
 
-apt install -y apt-transport-https curl gnupg2
+apt install -y apt-transport-https curl git gnupg2 openssl rsync
 
 # Install jitsi
 curl https://download.jitsi.org/jitsi-key.gpg.key | \
@@ -81,8 +81,10 @@ RestartSec=2s
 WantedBy=multi-user.target
 EOF
 
+install -d -m 0700 /etc/exordos-jitsi
+chmod 0755 /usr/local/sbin/exordos-jitsi-configure
 systemctl daemon-reload
-systemctl enable excalidraw.service
+systemctl enable excalidraw.service exordos-jitsi-configure.service
 
 mkdir -p /etc/jitsi/meet/jaas/
 cat >/etc/jitsi/meet/jaas/excalidraw.conf <<EOF

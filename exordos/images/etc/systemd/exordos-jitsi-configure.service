@@ -1,0 +1,14 @@
+[Unit]
+Description=Apply Exordos Meet configuration
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/exordos-jitsi/deployment.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/exordos-jitsi-configure
+UMask=0077
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target
