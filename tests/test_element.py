@@ -42,16 +42,19 @@ class ManifestTest(unittest.TestCase):
             )
         )
 
-    def test_default_project_exists_in_a_new_realm_and_can_be_overridden(self):
+    def test_meet_has_a_dedicated_project_by_default_and_accepts_an_override(self):
         projects = {
             item["project_id"]
             for group in self.resources.values()
             for item in group.values()
+            if "project_id" in item
         }
-        self.assertEqual(projects, {"00000000-0000-0000-0000-000000000000"})
+        self.assertEqual(projects, {"$core.iam.projects.$jitsi_project:uuid"})
+        self.assertEqual(self.resources["$core.iam.projects"]["jitsi_project"]["name"], "meet-jitsi")
 
         project = "dc4b92f8-7180-460e-9dc8-42eb18e0be4c"
         configured = self.render_manifest(project_id=project)
+        self.assertNotIn("$core.iam.projects", configured["resources"])
         self.assertTrue(
             all(
                 item["project_id"] == project

@@ -1,6 +1,7 @@
 # {% set public_domain = public_domain | default("genesis-core.tech") %}
 # {% set meet_label = meet_label | default("meet") %}
 # {% set meet_host = meet_label ~ "." ~ public_domain %}
+# {% set target_project = project_id | default('$core.iam.projects.$jitsi_project:uuid') %}
 name: "jitsi"
 uuid: "f02b4cd9-91b9-4bc1-b3b8-3fe4012493ab"
 description: >-
@@ -8,8 +9,9 @@ description: >-
   public domain whose ACME DNS-01 records are managed by Core. Set dns_zone to
   the resource link of its DNS zone to manage the A record with this Element.
   Otherwise, point the Meet hostname at the exported load balancer address.
-  Set project_id to place the resources in an existing project. It defaults
-  to the admin project available in a new Realm.
+  Set project_id to use an existing project. By default Meet creates its own
+  project in the standard Core organization. Set organization_id at build
+  time to create it in a different organization.
 schema_version: 1
 version: "{{version}}"
 api_version: "v1"
@@ -32,10 +34,17 @@ exports:
     link: $core.network.lb.$jitsi_lb
 
 resources:
+  # {% if project_id is not defined %}
+  $core.iam.projects:
+    jitsi_project:
+      name: "{{ meet_label }}-jitsi"
+      description: "Meet Element resources"
+      organization: "{{ organization_id | default('11111111-1111-1111-1111-111111111111') }}"
+  # {% endif %}
   $core.compute.nodes:
     genesis_jitsi:
       name: "{{ meet_host }}"
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       cores: 4
       ram: 8000
       disk_spec:
@@ -47,7 +56,7 @@ resources:
 
   $core.config.configs:
     genesis_jitsi_config:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       path: /etc/exordos-jitsi/deployment.conf
       mode: "0600"
       owner: root
@@ -70,35 +79,35 @@ resources:
 
   $core.network.lb:
     jitsi_lb:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       type:
         kind: core
         ram: 1024
         cpu: 2
   $core.network.lb.$jitsi_lb.backend_pools:
     jitsi_backend_https:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       endpoints:
         - kind: host
           host: $core.compute.nodes.$genesis_jitsi:default_network:ipv4
           port: 443
     jitsi_backend_udp_10000:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       endpoints:
         - kind: host
           host: $core.compute.nodes.$genesis_jitsi:default_network:ipv4
           port: 10000
     jitsi_backend_udp_3478:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       endpoints:
         - kind: host
           host: $core.compute.nodes.$genesis_jitsi:default_network:ipv4
           port: 3478
     jitsi_backend_tcp_5349:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       endpoints:
         - kind: host
@@ -106,7 +115,7 @@ resources:
           port: 5349
   $core.network.lb.$jitsi_lb.vhosts:
     jitsi_http:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       domains:
         - "{{ meet_host }}"
@@ -114,7 +123,7 @@ resources:
       protocol: http
       port: 80
     jitsi_https:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       domains:
         - "{{ meet_host }}"
@@ -126,23 +135,23 @@ resources:
         crt: $core.secret.certificates.$jitsi_cert:cert
         key: $core.secret.certificates.$jitsi_cert:key
     jitsi_udp_10000:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       protocol: udp
       port: 10000
     jitsi_udp_3478:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       protocol: udp
       port: 3478
     jitsi_tcp_5349:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb:uuid
       protocol: tcp
       port: 5349
   $core.network.lb.$jitsi_lb.vhosts.$jitsi_http.routes:
     jitsi_http_route:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb.vhosts.$jitsi_http:uuid
       condition:
         kind: prefix
@@ -152,7 +161,7 @@ resources:
             url: "https://{{ meet_host }}"
   $core.network.lb.$jitsi_lb.vhosts.$jitsi_https.routes:
     jitsi_https_route:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb.vhosts.$jitsi_https:uuid
       condition:
         kind: prefix
@@ -165,7 +174,7 @@ resources:
               verify: false
   $core.network.lb.$jitsi_lb.vhosts.$jitsi_udp_10000.routes:
     jitsi_udp_10000_route:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb.vhosts.$jitsi_udp_10000:uuid
       condition:
         kind: raw
@@ -174,7 +183,7 @@ resources:
             pool: $core.network.lb.$jitsi_lb.backend_pools.$jitsi_backend_udp_10000:uuid
   $core.network.lb.$jitsi_lb.vhosts.$jitsi_udp_3478.routes:
     jitsi_udp_3478_route:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb.vhosts.$jitsi_udp_3478:uuid
       condition:
         kind: raw
@@ -183,7 +192,7 @@ resources:
             pool: $core.network.lb.$jitsi_lb.backend_pools.$jitsi_backend_udp_3478:uuid
   $core.network.lb.$jitsi_lb.vhosts.$jitsi_tcp_5349.routes:
     jitsi_tcp_5349_route:
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       parent: $core.network.lb.$jitsi_lb.vhosts.$jitsi_tcp_5349:uuid
       condition:
         kind: raw
@@ -194,7 +203,7 @@ resources:
   $jitsi.imports.$meet_dns_zone.records:
     jitsi_a_record:
       domain: "$jitsi.imports.$meet_dns_zone:uuid"
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       type: "A"
       record:
         kind: "A"
@@ -204,7 +213,7 @@ resources:
   $core.secret.certificates:
     jitsi_cert:
       name: jitsi_cert
-      project_id: "{{ project_id | default('00000000-0000-0000-0000-000000000000') }}"
+      project_id: "{{ target_project }}"
       method:
         kind: dns_core
       email: "postmaster@{{ public_domain }}"
