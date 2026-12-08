@@ -1,56 +1,77 @@
-name: build
+name: Meet Element
 
 on:
+  pull_request:
   push:
+    branches:
+      - master
+    tags:
+      - "*"
+
+permissions:
+  contents: read
 
 env:
-  ARTIFACTS_PATH: artifacts
-  PROJECT_NAME: genesis_jitsi
-  REPO_ENDPOINT_PUT: http://10.20.0.1:8082
+  EXORDOS_VERSION: "3.2.11"
 
 jobs:
-  Build:
-    runs-on: self-hosted
-    strategy:
-      fail-fast: true
+  test:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - run: |
+          bash -n exordos/images/configure.sh exordos/images/install.sh
+          python3 -m pip install jinja2==3.1.6 PyYAML==6.0.3
+          python3 -m unittest discover -s tests -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 30
-      - name: Build Genesis Jitsi
-        run: |
-          set -eux
+          fetch-depth: 0
 
-          mkdir -p ${ARTIFACTS_PATH}
-
-          # Install DevTools
-          python3 -m venv .venv
-          source .venv/bin/activate
-          pip install genesis-devtools
-
-          VERSION="$(genesis get-version .)"
-
-          genesis build $(pwd)
-
-          # Upload the VM image
-          curl -X PUT --upload-file output/genesis-jitsi.raw.gz \
-            $REPO_ENDPOINT_PUT/${PROJECT_NAME}/${VERSION}/genesis-jitsi.raw.gz
-
-          # Temporary upload step is done in the build script
-          echo "${VERSION}" > "${ARTIFACTS_PATH}/version.txt"
-          mv output/*.raw.gz "${ARTIFACTS_PATH}/"
-      - name: Set current date as env variable
-        id: date
-        run: |
-          r=$(date -u +'%Y.%m.%d')
-          echo "DATE=$r" >> $GITHUB_OUTPUT
-      - name: Publish image (for tags only)
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        uses: svenstaro/upload-release-action@v2
+      - uses: hashicorp/setup-packer@v3
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./artifacts/*.gz
-          tag: ${{ github.ref }}
-          release_name: ${{ steps.date.outputs.DATE }} (${{ github.ref_name }})
-          overwrite: true
-          file_glob: true
+          version: "1.9.2"
+
+      - name: Install build tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y acl genisoimage qemu-system-x86 qemu-utils zstd
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          gh release download "$EXORDOS_VERSION" --repo exordos/exordos \
+            --pattern exordos-linux --output "$RUNNER_TEMP/exordos"
+          chmod 0755 "$RUNNER_TEMP/exordos"
+
+      - name: Build Element
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/exordos" build . --output-dir output
+          find output -type f -name 'jitsi.yaml' -print -quit | grep .
+          find output -type f -name 'genesis-jitsi.raw.zst' -size +0c -print -quit | grep .
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: meet-element
+          path: output/
+          if-no-files-found: error
+
+      - name: Publish tagged Element
+        if: github.ref_type == 'tag'
+        env:
+          PUSH_CFG: ${{ secrets.PUSH_CFG }}
+        run: |
+          set -euo pipefail
+          : "${PUSH_CFG:?Configure the Element repository before publishing}"
+          umask 077
+          push_cfg=$(mktemp "$RUNNER_TEMP/exordos-push.XXXXXXXX")
+          trap 'rm -f -- "$push_cfg"' EXIT
+          printf '%s' "$PUSH_CFG" | base64 -d > "$push_cfg"
+          "$RUNNER_TEMP/exordos" push . --exordos-cfg-file "$push_cfg" \
+            --element-dir output --target local --latest

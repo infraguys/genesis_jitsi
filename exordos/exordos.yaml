@@ -1,0 +1,21 @@
+build:
+  deps:
+    - dst: /opt/jitsi/static
+      path:
+        src: ../static
+    - dst: /usr/local/sbin/exordos-jitsi-configure
+      path:
+        src: images/configure.sh
+    - dst: /etc/systemd/system/exordos-jitsi-configure.service
+      path:
+        src: images/etc/systemd/exordos-jitsi-configure.service
+
+  elements:
+    - manifest: manifests/jitsi.yaml.j2
+      images:
+        - name: genesis-jitsi
+          format: zst
+          profile: exordos_base
+          script: images/install.sh
+          override:
+            disk_size: "10G"
