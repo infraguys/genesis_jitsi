@@ -4,8 +4,10 @@
 name: "jitsi"
 uuid: "f02b4cd9-91b9-4bc1-b3b8-3fe4012493ab"
 description: >-
-  Meet with TURN TLS. Set public_domain and meet_label at build time to match
-  the Core-managed public DNS zone and the DNS record for this installation.
+  Meet with TURN TLS. Set public_domain and meet_label at build time for a
+  public domain whose ACME DNS-01 records are managed by Core. Set dns_zone to
+  the resource link of its DNS zone to manage the A record with this Element.
+  Otherwise, point the Meet hostname at the exported load balancer address.
 schema_version: 1
 version: "{{version}}"
 api_version: "v1"
@@ -14,11 +16,18 @@ requirements:
   core:
     from_version: "0.6.7"
 
+# {% if dns_zone is defined %}
 imports:
-  core_public_domain:
-    element: "$core"
-    kind: "resource"
-    link: "$core.dns.domains.$public_domain"
+  meet_dns_zone:
+    element: "{{ dns_zone.split('.')[0] }}"
+    kind: resource
+    link: "{{ dns_zone }}"
+# {% endif %}
+
+exports:
+  ingress:
+    kind: resource
+    link: $core.network.lb.$jitsi_lb
 
 resources:
   $core.compute.nodes:
@@ -179,15 +188,17 @@ resources:
       actions:
         - kind: backend
           pool: $core.network.lb.$jitsi_lb.backend_pools.$jitsi_backend_tcp_5349:uuid
-  $jitsi.imports.$core_public_domain.records:
+  # {% if dns_zone is defined %}
+  $jitsi.imports.$meet_dns_zone.records:
     jitsi_a_record:
-      domain: "$jitsi.imports.$core_public_domain:uuid"
+      domain: "$jitsi.imports.$meet_dns_zone:uuid"
       project_id: "{{ project_id | default('12345678-c625-4fee-81d5-f691897b8142') }}"
       type: "A"
       record:
         kind: "A"
         name: "{{ meet_label }}"
         address: "$core.network.lb.$jitsi_lb:index(ipsv4, 0)"
+  # {% endif %}
   $core.secret.certificates:
     jitsi_cert:
       name: jitsi_cert

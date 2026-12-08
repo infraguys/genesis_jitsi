@@ -26,17 +26,21 @@ def run_configure_function(function, *args):
 class ManifestTest(unittest.TestCase):
     def setUp(self):
         manifest_path = ELEMENT / "manifests" / "jitsi.yaml.j2"
-        template = jinja2.Environment(undefined=jinja2.StrictUndefined).from_string(
+        self.template = jinja2.Environment(undefined=jinja2.StrictUndefined).from_string(
             manifest_path.read_text()
         )
-        manifest = yaml.safe_load(
-            template.render(
+        self.manifest = self.render_manifest()
+        self.resources = self.manifest["resources"]
+
+    def render_manifest(self, **values):
+        return yaml.safe_load(
+            self.template.render(
                 version="0.0.1",
                 public_domain="example.test",
                 images={"genesis_jitsi": IMAGE_REFERENCE},
+                **values,
             )
         )
-        self.resources = manifest["resources"]
 
     def test_build_packages_the_image_referenced_by_the_manifest(self):
         build = yaml.safe_load((ELEMENT / "exordos.yaml").read_text())["build"]
@@ -63,6 +67,18 @@ class ManifestTest(unittest.TestCase):
             configuration["on_change"]["command"],
             "/usr/bin/systemctl start exordos-jitsi-configure.service",
         )
+
+    def test_dns_uses_an_explicit_zone_or_exports_the_ingress(self):
+        imports = self.manifest.get("imports", {})
+        self.assertNotIn("$core.dns.domains.$public_domain", [item["link"] for item in imports.values()])
+        self.assertEqual(self.manifest["exports"]["ingress"]["link"], "$core.network.lb.$jitsi_lb")
+
+        domain = "$core.dns.domains.$local_domain"
+        manifest = self.render_manifest(dns_zone=domain)
+        self.assertEqual(manifest["imports"]["meet_dns_zone"]["link"], domain)
+        record = manifest["resources"]["$jitsi.imports.$meet_dns_zone.records"]["jitsi_a_record"]
+        self.assertEqual(record["domain"], "$jitsi.imports.$meet_dns_zone:uuid")
+        self.assertEqual(record["record"]["name"], "meet")
 
     def test_turn_tls_uses_the_coturn_listener(self):
         listener = self.resources["$core.network.lb.$jitsi_lb.vhosts"]["jitsi_tcp_5349"]

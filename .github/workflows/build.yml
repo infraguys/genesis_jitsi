@@ -8,6 +8,10 @@ on:
     tags:
       - "*"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -50,6 +54,8 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/exordos"
 
       - name: Build Element
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/exordos" build . --output-dir output
